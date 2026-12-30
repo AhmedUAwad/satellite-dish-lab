@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Satellite dish lab</title>
+<meta name="description" content="Pick a city, a satellite and a dish. See where to point it and whether the picture survives the rain.">
+<style>
+:root{color-scheme:dark;--night:#0a0830;--panel:#15114f;--indigo:#4b44d8;--lav:#d6d3ff;--teal:#62d3e4;--bad:#ff8fb3}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--night);color:var(--lav);font:17px/1.55 system-ui,"Segoe UI",Tahoma,sans-serif}
+main{max-width:1180px;margin:auto;padding:clamp(20px,4vw,48px)}
+header{display:flex;justify-content:space-between;gap:20px;align-items:start}
+h1{color:#fff;font-size:clamp(30px,5vw,50px);line-height:1.15;margin:0 0 12px;text-wrap:balance}
+h2{color:#fff;font-size:20px;margin:0 0 10px}
+p{max-width:66ch;margin:0 0 22px}a{color:var(--teal)}
+button{min-height:46px;padding:0 18px;border:0;border-radius:12px;background:#ffffff24;color:#fff;font-family:inherit;font-size:16px;font-weight:600;line-height:1;cursor:pointer;flex:none}
+button:hover{background:var(--teal);color:#14113f}
+:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
+.top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start}
+.tv{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:18px;border:3px solid #ffffff2e;background:#000}
+.verdict{font-size:26px;font-weight:700;color:#fff;margin:14px 0 2px;line-height:1.25}
+.meter{position:relative;height:18px;border-radius:9px;background:#ffffff1c;margin:44px 0 12px}
+.meter i{position:absolute;inset-block:0;inset-inline-start:0;border-radius:9px;background:var(--teal)}
+.meter i.bad{background:var(--bad)}
+.meter b{position:absolute;inset-block:-7px;width:3px;background:#fff}
+.meter span{position:absolute;bottom:30px;font-size:15px;white-space:nowrap;transform:translateX(-50%)}
+[dir=rtl] .meter span{transform:translateX(50%)}
+.set{display:grid;gap:18px}
+label{display:grid;gap:6px;font-size:16px}
+label b{color:#fff;font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+select,input[type=number]{width:100%;min-height:46px;border-radius:12px;border:1px solid #ffffff3d;background:var(--panel);color:#fff;font-family:inherit;font-size:16px;padding:0 12px}
+input[type=range]{width:100%;accent-color:var(--teal);min-height:30px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sky{margin:36px 0 0}
+svg{display:block;width:100%;height:auto}
+.space{border-radius:18px;background:var(--panel)}
+.aim{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:30px}
+.big{font-size:38px;font-weight:700;color:#fff;line-height:1.1;font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.aim svg{max-width:210px;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;max-width:620px;font-variant-numeric:tabular-nums}
+td{padding:9px 0;border-bottom:1px solid #ffffff1f}td:last-child{text-align:end;color:#fff;white-space:nowrap;direction:ltr}
+[dir=rtl] td:last-child{text-align:left}
+tr.sum td{color:#fff;font-weight:700}
+.budget{margin-top:40px}
+svg text{fill:var(--lav)}
+@media(max-width:760px){.top,.aim{grid-template-columns:minmax(0,1fr)}.aim>div{display:grid;grid-template-columns:120px 1fr;column-gap:20px;align-items:center}.aim svg{grid-row:span 2;margin:0}}
+</style>
+</head>
+<body><main>
+<header><div><h1 data-t="h1"></h1><p data-t="intro"></p></div><button id="lang" type="button"></button></header>
+<div class="top">
+<div>
+<canvas class="tv" id="tv" width="640" height="360" role="img"></canvas>
+<div class="verdict" id="verdict" aria-live="polite"></div>
+<div id="why"></div>
+<div class="meter" aria-hidden="true"><i id="fill"></i><b id="tick"></b><span id="need"></span></div>
+<div id="has"></div>
+</div>
+<div class="set">
+<label for="city"><span data-t="city"></span><select id="city"></select></label>
+<div class="two" id="own" hidden><label for="lat"><span data-t="lat"></span><input id="lat" type="number" min="-80" max="80" step="0.01" value="31.04"></label><label for="lon"><span data-t="lon"></span><input id="lon" type="number" min="-180" max="180" step="0.01" value="31.38"></label></div>
+<label for="sat"><span data-t="sat"></span><select id="sat"></select></label>
+<label for="dish"><span><span data-t="dish"></span> <b id="dishv"></b></span><input id="dish" type="range" min="30" max="180" step="5" value="80"></label>
+<label for="rain"><span><span data-t="rain"></span> <b id="rainv"></b></span><input id="rain" type="range" min="0" max="12" step="0.5" value="0"></label>
+<label for="eirp"><span><span data-t="eirp"></span> <b id="eirpv"></b></span><input id="eirp" type="range" min="40" max="54" step="0.5" value="48"></label>
+</div>
+</div>
+<section class="sky"><h2 data-t="scale"></h2><svg class="space" id="space" viewBox="-8600 -8200 53400 16400" role="img"></svg></section>
+<section class="aim">
+<div><svg id="compass" viewBox="-60 -60 120 120" aria-hidden="true"></svg><div class="big" id="az"></div><div data-t="azt"></div></div>
+<div><svg id="tilt" viewBox="-14 -92 120 120" aria-hidden="true"></svg><div class="big" id="el"></div><div data-t="elt"></div></div>
+<div><svg id="lnb" viewBox="-60 -60 120 120" aria-hidden="true"></svg><div class="big" id="sk"></div><div data-t="skt"></div></div>
+</section>
+<section class="budget"><h2 data-t="bt"></h2><table><tbody id="rows"></tbody></table></section>
+<p style="margin-top:34px" data-t="foot"></p>
+<script>
+{
+const $ = id => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+const CITIES = [['Mansoura','المنصورة',31.04,31.38],['Cairo','القاهرة',30.04,31.24],['Alexandria','الإسكندرية',31.20,29.92],['Luxor','الأقصر',25.69,32.64],['Aswan','أسوان',24.09,32.90],['Khartoum','الخرطوم',15.50,32.56],['Riyadh','الرياض',24.71,46.68],['Amman','عمّان',31.95,35.93],['Casablanca','الدار البيضاء',33.57,-7.59]];
+const SATS = [['Nilesat, 7° W','نايل سات، 7° غرب',-7],['Hot Bird, 13° E','هوت بيرد، 13° شرق',13],['Badr, 26° E','بدر، 26° شرق',26]];
+const F = 11.9e9, C = 299792458, RE = 6378.137, RO = 42164, NEED = 7.91, RS = 27.5e6;
+const TXT = {
+en:{lang:'العربية',h1:'Will this dish catch the satellite?',intro:'Pick a city, a satellite and a dish. Then bring the rain and see how long the picture lasts.',city:'City',other:'Other place',lat:'Latitude, north is positive',lon:'Longitude, east is positive',sat:'Satellite',dish:'Dish size:',rain:'Signal lost in rain:',eirp:'Satellite power towards you:',cm:'cm',scale:'The trip, drawn to scale',azt:'Direction, clockwise from true north',elt:'Tilt above the horizon',skt:'Turn of the LNB, clockwise when you face the satellite',bt:'Where the decibels go',
+foot:'This is a teaching model: a spherical Earth, a clear view, and an ideal receiver for DVB-S2 8PSK 3/4 at 27.5 Msym/s. The satellite power is an example, so read yours from the operator’s footprint map. The same formulas, in Python with tests, are in <a href="https://github.com/AhmedUAwad/satellite-dish-lab">the repository</a>.',
+good:'Clear picture',thin:'It works, just',bad:'The picture breaks up',none:'No signal',below:'The satellite is below the horizon',
+wgood:m=>`${m} dB to spare. That is what survives rain and a dish that moved a little.`,wthin:m=>`Only ${m} dB to spare. A little rain will cut it.`,wbad:(m,d)=>`${m} dB short. `+(d?`You need a ${d} cm dish.`:'No dish up to 5 m is enough.'),wbelow:'The Earth itself is in the way, so dish size does not matter.',
+need:'needed 7.9 dB',has:v=>`Signal above noise (Es/N0): ${v} dB`,rows:['Satellite power (EIRP)','Spreading over the trip','Rain','Pointing and other losses','Gain of the dish','What reaches the receiver','Noise in the receiver','Signal above noise'],tv:'Television picture'},
+ar:{lang:'English',h1:'الدش ده هيلقط القمر؟',intro:'اختار مدينتك والقمر ومقاس الدش. وبعدين نزّل المطر، وشوف الصورة هتستحمل لحد فين.',city:'المدينة',other:'مكان تاني',lat:'خط العرض، الشمال موجب',lon:'خط الطول، الشرق موجب',sat:'القمر الصناعي',dish:'مقاس الدش:',rain:'اللي بيضيع في المطر:',eirp:'قدرة القمر ناحيتك:',cm:'سم',scale:'المشوار بمقياس رسم حقيقي',azt:'الاتجاه، مع عقارب الساعة من الشمال الحقيقي',elt:'الميل فوق الأفق',skt:'لفة الـ LNB، مع عقارب الساعة وإنت باصص للقمر',bt:'الديسيبل بتروح فين',
+foot:'ده نموذج للتعليم: أرض كروية، ومفيش حاجة سادّة قدام الدش، ومستقبل مثالي لـ \u2066DVB-S2 8PSK 3/4\u2069 بسرعة \u206627.5 Msym/s\u2069. قدرة القمر هنا مثال، فخد رقمك من خريطة التغطية بتاعة الشركة المشغلة. نفس المعادلات بلغة Python ومعاها اختباراتها في <a href="https://github.com/AhmedUAwad/satellite-dish-lab">المستودع</a>.',
+good:'الصورة واضحة',thin:'شغال، بالعافية',bad:'الصورة بتقطّع',none:'مفيش إشارة',below:'القمر تحت الأفق',
+wgood:m=>`فاضل معاك \u2066${m} dB\u2069 زيادة. دي اللي بتستحمل المطر ولو الدش اتحرك شوية.`,wthin:m=>`فاضل \u2066${m} dB\u2069 بس. شوية مطر وهيقطع.`,wbad:(m,d)=>`ناقصك \u2066${m} dB\u2069. `+(d?`محتاج دش ${d} سم.`:'حتى دش 5 متر مش هيكفي.'),wbelow:'الأرض نفسها سادّة، فمقاس الدش مش هيفرق.',
+need:'المطلوب \u20667.9 dB\u2069',has:v=>`الإشارة فوق الضوضاء (Es/N0): \u2066${v} dB\u2069`,rows:['قدرة القمر (EIRP)','انتشار الإشارة في المشوار','المطر','التوجيه وفواقد تانية','كسب الدش','اللي بيوصل للريسيفر','ضوضاء الريسيفر','الإشارة فوق الضوضاء'],tv:'صورة التليفزيون'}};
+let L = /[?&]lang=ar/.test(location.search) ? 'ar' : 'en';
+
+const rad = Math.PI / 180, lg = x => 10 * Math.log10(x);
+function look(lat, lon, sat) {
+  const a = lat * rad, d = (sat - lon) * rad, cg = Math.cos(a) * Math.cos(d), sg = Math.sqrt(1 - cg * cg);
+  return { az: (Math.atan2(Math.sin(d), -Math.sin(a) * Math.cos(d)) / rad + 360) % 360, el: Math.atan2(cg - RE / RO, sg) / rad,
+    km: Math.sqrt(RE * RE + RO * RO - 2 * RE * RO * cg), skew: lat ? Math.atan2(-Math.sin(d), Math.tan(a)) / rad : 90, g: Math.acos(cg) };
+}
+function budget(km, eirp, dish, rain) {
+  const loss = 20 * Math.log10(4 * Math.PI * km * 1e3 * F / C), gain = lg(.65 * (Math.PI * dish / 100 * F / C) ** 2);
+  const T = 120 + 275 * (1 - 10 ** (-rain / 10)), c = eirp - loss - rain - 1 + gain, n = -228.6 + lg(T) + lg(RS);
+  return { loss, gain, c, n, es: c - n, margin: c - n - NEED };
+}
+window.model = { look, budget };
+
+const el = (tag, at, parent, text) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (text) e.textContent = text; parent.append(e); return e; };
+function space(v) {
+  const s = $('space'); s.replaceChildren();
+  const cx = RE * Math.cos(v.g), cy = -RE * Math.sin(v.g), up = v.el > 0;
+  el('circle', { r: RO, fill: 'none', stroke: '#ffffff30', 'stroke-width': 60, 'stroke-dasharray': '300 500' }, s);
+  el('circle', { r: RE, fill: '#4b44d8' }, s); el('ellipse', { rx: RE, ry: RE * .3, fill: 'none', stroke: '#ffffff40', 'stroke-width': 60 }, s);
+  const q = 6000, hx = Math.sin(v.g), hy = Math.cos(v.g);
+  el('line', { x1: cx - hx * q, y1: cy - hy * q, x2: cx + hx * q, y2: cy + hy * q, stroke: '#ffffff80', 'stroke-width': 70 }, s);
+  el('line', { x1: RO, y1: 0, x2: cx, y2: cy, stroke: up ? '#62d3e4' : '#ff8fb3', 'stroke-width': 130, 'stroke-dasharray': up ? 'none' : '500 400' }, s);
+  el('circle', { cx, cy, r: 420, fill: '#fff' }, s);
+  el('rect', { x: RO - 500, y: -500, width: 1000, height: 1000, rx: 200, fill: '#fff' }, s);
+  for (const y of [-2100, 700]) el('rect', { x: RO - 350, y, width: 700, height: 1400, fill: '#62d3e4' }, s);
+  const mx = (cx + RO) / 2;
+  el('text', { x: mx, y: cy / 2 - 1200, 'text-anchor': 'middle', 'font-size': 1900, 'font-weight': 700, style: 'fill:#fff;direction:ltr' }, s, Math.round(v.km).toLocaleString('en') + ' km');
+  s.setAttribute('aria-label', TXT[L].scale + ': ' + Math.round(v.km) + ' km');
+}
+function dials(v) {
+  const c = $('compass'); c.replaceChildren(); el('circle', { r: 46, fill: '#15114f', stroke: '#ffffff3d', 'stroke-width': 1.5 }, c);
+  [['N', 0, -34], ['E', 34, 0], ['S', 0, 34], ['W', -34, 0]].forEach(([t, x, y]) => el('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': 11 }, c, t));
+  el('path', { d: 'M0 -44 L7 8 L0 3 L-7 8Z', fill: '#62d3e4', transform: `rotate(${v.az})` }, c);
+  const t = $('tilt'); t.replaceChildren(); el('path', { d: 'M0 0H88 A88 88 0 0 0 0 -88Z', fill: '#15114f', stroke: '#ffffff3d', 'stroke-width': 1.5 }, t);
+  const g = el('g', { transform: `rotate(${-v.el})` }, t); el('line', { x1: 14, x2: 84, stroke: '#62d3e4', 'stroke-width': 4 }, g); el('path', { d: 'M16 -20 Q-2 0 16 20', fill: 'none', stroke: '#fff', 'stroke-width': 5, 'stroke-linecap': 'round' }, g);
+  el('line', { x1: -10, y1: 14, x2: 92, y2: 14, stroke: '#ffffff70', 'stroke-width': 2 }, t); el('line', { x1: 4, y1: 2, x2: 4, y2: 14, stroke: '#fff', 'stroke-width': 5 }, t);
+  const k = $('lnb'); k.replaceChildren(); el('circle', { r: 46, fill: '#15114f', stroke: '#ffffff3d', 'stroke-width': 1.5 }, k); el('line', { y1: -44, y2: 44, stroke: '#ffffff50', 'stroke-width': 2, 'stroke-dasharray': '4 5' }, k);
+  const r = el('g', { transform: `rotate(${v.skew})` }, k); el('rect', { x: -9, y: -30, width: 18, height: 60, rx: 8, fill: '#62d3e4' }, r); el('circle', { r: 15, fill: '#fff' }, r);
+}
+
+/* the picture: sunset over the pyramids, broken into blocks as the margin goes under zero */
+const tv = $('tv'), x = tv.getContext('2d'), film = document.createElement('canvas'); film.width = 640; film.height = 360;
+{ const c = film.getContext('2d'), g = c.createLinearGradient(0, 0, 0, 260); g.addColorStop(0, '#2b2a8c'); g.addColorStop(.55, '#d0578e'); g.addColorStop(1, '#ffc46b'); c.fillStyle = g; c.fillRect(0, 0, 640, 360);
+  c.fillStyle = '#fff3c9'; c.beginPath(); c.arc(430, 205, 44, 0, 7); c.fill();
+  [[90, 250, 190, '#7b3a6b', '#5d2b5c'], [250, 250, 130, '#8c4470', '#6b3161'], [365, 250, 74, '#99506f', '#783a62']].forEach(([a, b, w, l, d]) => { const h = w * .64; c.fillStyle = l; c.beginPath(); c.moveTo(a, b); c.lineTo(a + w * .5, b - h); c.lineTo(a + w * .62, b); c.fill(); c.fillStyle = d; c.beginPath(); c.moveTo(a + w * .62, b); c.lineTo(a + w * .5, b - h); c.lineTo(a + w, b); c.fill(); });
+  c.fillStyle = '#3c2452'; c.fillRect(0, 250, 640, 110); c.fillStyle = '#ffc46b55'; for (let i = 0; i < 26; i++) c.fillRect(380 + ((i * 53) % 110) - i, 262 + i * 3.6, 30 + (i * 17) % 40, 2); }
+let margin = 5, up = true, last = 0;
+function picture() {
+  if (!up || margin < -4) { x.fillStyle = '#080624'; x.fillRect(0, 0, 640, 360); x.fillStyle = '#d6d3ff'; x.font = '600 30px system-ui,Tahoma,sans-serif'; x.textAlign = 'center'; x.direction = L === 'ar' ? 'rtl' : 'ltr'; x.fillText(TXT[L].none, 320, 190); return; }
+  x.drawImage(film, 0, 0); if (margin >= 0) return;
+  const broken = Math.min(.85, .12 - margin * .2), B = 32;
+  for (let i = 0; i < 640; i += B) for (let j = 0; j < 360; j += B) if (Math.random() < broken) { const r = Math.random();
+    if (r < .5) x.drawImage(film, Math.random() * 600, Math.random() * 320, 8, 8, i, j, B * (1 + (r * 6 | 0)), B); else if (r < .8) x.drawImage(film, i, j, 4, 4, i, j, B, B); else { x.fillStyle = r < .9 ? '#0d0b3a' : '#5fe08a'; x.fillRect(i, j, B, B); } }
+}
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function loop(t) { if (t - last > 220 && up && margin < 0 && margin >= -4) { last = t; picture(); } requestAnimationFrame(loop); }
+if (!still) requestAnimationFrame(loop);
+
+const f1 = v => (Math.round(v * 10) / 10).toFixed(1).replace('-', '−'), num = (id, lo, hi) => Math.min(hi, Math.max(lo, +$(id).value || 0));
+function update() {
+  const T = TXT[L], own = $('city').value === 'own'; $('own').hidden = !own;
+  const [lat, lon] = own ? [num('lat', -80, 80), num('lon', -180, 180)] : CITIES[$('city').value].slice(2);
+  const v = look(lat, lon, SATS[$('sat').value][2]), dish = +$('dish').value, rain = +$('rain').value, eirp = +$('eirp').value, b = budget(v.km, eirp, dish, rain);
+  $('dishv').textContent = `${dish} ${T.cm}`; $('rainv').textContent = `\u2066${rain} dB\u2069`; $('eirpv').textContent = `\u2066${eirp} dBW\u2069`;
+  up = v.el > 0; margin = b.margin; const m = f1(Math.abs(margin));
+  let need = null; for (let d = 20; d <= 500; d++) if (budget(v.km, eirp, d, rain).margin >= 0) { need = d; break; }
+  $('verdict').textContent = !up ? T.below : margin >= 2 ? T.good : margin >= 0 ? T.thin : margin >= -4 ? T.bad : T.none;
+  $('why').textContent = !up ? T.wbelow : margin >= 2 ? T.wgood(m) : margin >= 0 ? T.wthin(m) : T.wbad(m, need);
+  const top = 22, pc = e => Math.max(0, Math.min(100, e / top * 100)) + '%';
+  $('fill').style.width = up ? pc(b.es) : 0; $('fill').className = margin < 0 ? 'bad' : ''; $('tick').style.insetInlineStart = $('need').style.insetInlineStart = pc(NEED); $('need').textContent = T.need;
+  $('has').textContent = up ? T.has(f1(b.es)) : '';
+  $('az').textContent = up ? f1(v.az) + '°' : '–'; $('el').textContent = f1(v.el) + '°'; $('sk').textContent = up ? f1(v.skew) + '°' : '–';
+  const val = [[eirp, 'dBW'], [-b.loss, 'dB'], [-rain, 'dB'], [-1, 'dB'], [b.gain, 'dBi'], [b.c, 'dBW'], [b.n, 'dBW'], [b.es, 'dB']];
+  $('rows').replaceChildren(...T.rows.map((r, i) => { const tr = document.createElement('tr'); if (i === 5 || i === 7) tr.className = 'sum'; for (const s of [r, f1(val[i][0]) + ' ' + val[i][1]]) { const td = document.createElement('td'); td.textContent = s; tr.append(td); } return tr; }));
+  document.querySelector('.budget').hidden = !up;
+  tv.setAttribute('aria-label', T.tv + ': ' + $('verdict').textContent); space(v); dials(v); picture();
+}
+function words() {
+  const T = TXT[L], a = L === 'ar' ? 1 : 0, keep = [$('city').value || 0, $('sat').value || 0];
+  document.documentElement.lang = L; document.documentElement.dir = a ? 'rtl' : 'ltr'; $('lang').textContent = T.lang; $('lang').lang = a ? 'en' : 'ar';
+  document.querySelectorAll('[data-t]').forEach(e => { if (e.dataset.t === 'foot') e.innerHTML = T.foot; else e.textContent = T[e.dataset.t]; });
+  $('city').replaceChildren(...CITIES.map((c, i) => new Option(c[a], i)), new Option(T.other, 'own')); $('sat').replaceChildren(...SATS.map((s, i) => new Option(s[a], i)));
+  $('city').value = keep[0]; $('sat').value = keep[1]; update();
+}
+$('lang').onclick = () => { L = L === 'ar' ? 'en' : 'ar'; words(); };
+for (const id of ['city', 'sat', 'dish', 'rain', 'eirp', 'lat', 'lon']) $(id).addEventListener('input', update);
+words();
+}
+</script>
+</main></body>
+</html>
